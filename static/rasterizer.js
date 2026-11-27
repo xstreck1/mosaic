@@ -182,7 +182,7 @@
     if (width * height > 25000000) throw new Error("The image must be no larger than 25 megapixels.");
     const grid_shape = options.shape ?? "square", transparency = options.transparency ?? true;
     if (!["square", "hexagon", "circle"].includes(grid_shape)) throw new Error("Choose a valid grid shape.");
-    const size = number(options.grid ?? (grid_shape === "circle" ? 8 : 21), "Grid size", grid_shape === "circle" ? 1 : 5, grid_shape === "circle" ? 32 : 64, true);
+    const size = number(options.grid ?? (grid_shape === "circle" ? 8 : grid_shape === "square" ? 29 : 21), "Grid size", grid_shape === "circle" ? 1 : 5, grid_shape === "circle" ? 32 : 64, true);
     const mode = options.palette === "studio" ? "vibrant" : options.palette ?? "vibrant", fit = options.fit ?? "cover", mirror = options.mirror ?? false;
     if (typeof mirror !== "boolean") throw new Error("Choose a valid mirror setting.");
     if (typeof transparency !== "boolean") throw new Error("Choose a valid transparency setting.");
@@ -422,9 +422,9 @@
   function cropBounds(width, height, crop) {
     if (crop == null) return [0, 0, width, height];
     if (!Array.isArray(crop) || crop.length !== 4) throw new Error("Choose a valid crop rectangle.");
-    const c = crop.map(v => number(v, "Crop coordinate", 0, 1));
+    const c = crop.map(v => number(v, "Crop coordinate", -1, 2));
     if (c[0] >= c[2] || c[1] >= c[3]) throw new Error("Choose a crop with positive width and height.");
-    const left = Math.min(width - 1, Math.round(c[0] * width)), top = Math.min(height - 1, Math.round(c[1] * height));
+    const left = Math.round(c[0] * width), top = Math.round(c[1] * height);
     return [left, top, Math.max(left + 1, Math.round(c[2] * width)), Math.max(top + 1, Math.round(c[3] * height))];
   }
 
@@ -466,21 +466,22 @@
     if (!data || data.length !== width * height * 4) throw new Error("Invalid image pixels.");
     const { columns, rows, palette_mode: mode, color_count: limit, fit_mode: fit, mirror, adjustments } = settings;
     const bounds = cropBounds(width, height, options.crop), [left, top, right, bottom] = bounds;
+    const clipped = [Math.max(0, left), Math.max(0, top), Math.min(width, right), Math.min(height, bottom)];
     const cw = right - left, ch = bottom - top, side = fit === "cover" ? Math.min(cw, ch) : Math.max(cw, ch);
     // Average premultiplied colors and coverage independently; hidden RGB does
     // not tint the foreground. Outside a contained image has zero coverage.
     const originX = left + (cw - side) / 2, originY = top + (ch - side) / 2, cellWidth = side / columns, cellHeight = side / rows;
     const adjust = colorAdjuster(adjustments);
-    const samples = settings.grid_shape === "hexagon" ? hexSamples(data, width, bounds, side, originX, originY, settings, adjust) :
-      settings.grid_shape === "circle" ? circleSamples(data, width, bounds, side, originX, originY, settings, adjust) : [];
+    const samples = settings.grid_shape === "hexagon" ? hexSamples(data, width, clipped, side, originX, originY, settings, adjust) :
+      settings.grid_shape === "circle" ? circleSamples(data, width, clipped, side, originX, originY, settings, adjust) : [];
     for (let row = 0; settings.grid_shape === "square" && row < rows; row++) {
       for (let col = 0; col < columns; col++) {
         const x0 = originX + col * cellWidth, x1 = x0 + cellWidth, y0 = originY + row * cellHeight, y1 = y0 + cellHeight;
         const area = cellWidth * cellHeight;
         let red = 0, green = 0, blue = 0, opacity = 0;
-        for (let y = Math.max(top, Math.floor(y0)); y < Math.min(bottom, Math.ceil(y1)); y++) {
+        for (let y = Math.max(clipped[1], Math.floor(y0)); y < Math.min(clipped[3], Math.ceil(y1)); y++) {
           const wy = Math.min(y + 1, y1) - Math.max(y, y0);
-          for (let x = Math.max(left, Math.floor(x0)); x < Math.min(right, Math.ceil(x1)); x++) {
+          for (let x = Math.max(clipped[0], Math.floor(x0)); x < Math.min(clipped[2], Math.ceil(x1)); x++) {
             const i = (y * width + x) * 4, alpha = data[i + 3] / 255;
             if (!alpha) continue;
             const color = adjust(data[i], data[i + 1], data[i + 2]);
@@ -518,8 +519,9 @@
     const rows = number(payload.rows, "Rows", circle ? 3 : 5, circle ? 65 : grid_shape === "hexagon" ? 75 : 64, true);
     if (circle && (columns !== rows || columns % 2 !== 1)) throw new Error("Invalid circle ring layout.");
     const cell_count = circle ? 1 + 3 * (columns - 1) / 2 * ((columns - 1) / 2 + 1) : columns * rows;
-    const defaultSize = circle ? 7.5 : grid_shape === "square" ? 10.8 : 11;
-    const width_cm = number(payload.width_cm ?? defaultSize, "Width", 1, 50), height_cm = number(payload.height_cm ?? defaultSize, "Height", 1, 50);
+    const defaultWidth = grid_shape === "square" ? columns * .5 : circle ? 7.5 : 11;
+    const defaultHeight = grid_shape === "square" ? rows * .5 : defaultWidth;
+    const width_cm = number(payload.width_cm ?? defaultWidth, "Width", 1, 50), height_cm = number(payload.height_cm ?? defaultHeight, "Height", 1, 50);
     if (!Array.isArray(payload.palette) || payload.palette.length < 1 || payload.palette.length > 64 || payload.palette.some(c => typeof c !== "string" || !/^#[0-9a-f]{6}$/i.test(c))) throw new Error("Choose a valid palette with 1 to 64 colors.");
     if (!Array.isArray(payload.cells) || payload.cells.length !== cell_count || payload.cells.some(i => !Number.isInteger(i) || i < 0 || i >= payload.palette.length)) throw new Error("Invalid mosaic cells.");
     if (payload.alphas !== undefined && (!Array.isArray(payload.alphas) || payload.alphas.length !== payload.cells.length ||

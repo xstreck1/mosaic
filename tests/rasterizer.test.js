@@ -43,10 +43,10 @@ test("reference palette contains 20 distinct colors and matches every swatch exa
   assert.equal(R.PALETTE[16], "#000000"); assert.equal(R.PALETTE[18], "#FFFFFF");
   R.PALETTE.forEach((color, i) => assert.deepEqual(solid([...rgb(color), 255]).cells, Array(25).fill(i)));
 });
-test("defaults retain the 21 by 21 grid and reference palette", () => {
+test("defaults use the 29 by 29 grid and reference palette", () => {
   const result = R.rasterizePixels(pixels(25, 25, () => [...rgb(R.PALETTE[10]), 255]), 25, 25);
-  assert.equal(result.cells.length, 441); assert.equal(result.columns, 21);
-  assert.equal(result.counts[10], 441); assert.equal(result.used_colors, 1); assert.equal(result.mirror, false);
+  assert.equal(result.cells.length, 841); assert.equal(result.columns, 29);
+  assert.equal(result.counts[10], 841); assert.equal(result.used_colors, 1); assert.equal(result.mirror, false);
 });
 test("muted pink retains its hue with neutral or increased vibrance", () => {
   assert.deepEqual(solid([194, 151, 170, 255]).cells, Array(25).fill(2));
@@ -110,6 +110,21 @@ test("contain adds white padding while cover crops the centered square", () => {
   const cover = R.rasterizePixels(data, 15, 5, { grid: 5 });
   const fit = R.rasterizePixels(data, 15, 5, { grid: 5, fit: "contain", brightness: -100, transparency: false });
   assert.deepEqual(cover.cells, Array(25).fill(10)); assert.equal(fit.cells[0], 18); assert.equal(fit.cells[12], 16);
+});
+
+test("extending a crop samples the same colors as a padded source image", () => {
+  const color = (x, y) => [x * 17, y * 19, 80, 255];
+  const source = pixels(12, 8, color);
+  const padded = pixels(24, 16, (x, y) =>
+    x >= 6 && x < 18 && y >= 4 && y < 12 ? color(x - 6, y - 4) : [0, 0, 0, 0]);
+  for (const shape of ["square", "circle", "hexagon"]) for (const transparency of [true, false]) {
+    const options = { shape, grid: 5, transparency, fit: "contain", palette: "vibrant" };
+    const actual = R.rasterizePixels(source, 12, 8, { ...options, crop: [-.5, -.5, 1.5, 1.5] });
+    const expected = R.rasterizePixels(padded, 24, 16, options);
+    assert.deepEqual(actual.alphas, expected.alphas);
+    assert.deepEqual(actual.cells.map(i => actual.palette[i]), expected.cells.map(i => expected.palette[i]));
+    assert.deepEqual(actual.crop_size, [24, 16]);
+  }
 });
 test("adaptive palettes keep exact colors for simple images and quantize complex images to 20", () => {
   const image = pixels(64, 64, (x, y) => [x * 4, y * 4, ((x + y) % 64) * 4, 255]);
@@ -256,7 +271,7 @@ test("linked print sizing stays inside print limits for extreme grids", () => {
 test("invalid settings, crop, dimensions and pixel data are rejected", () => {
   const data = pixels(5, 5, () => [0, 0, 0, 255]);
   for (const options of [{ grid: 4 }, { grid: 21.5 }, { grid: "nan" }, { gridRows: 4 }, { gridRows: 65 }, { gridRows: 7.5 }, { gridRows: "nan" }, { shape: "hexagon", gridRows: 75 }, { palette: "bad" }, { fit: "bad" }, { mirror: "false" }, { transparency: "false" },
-    { vibrance: 101 }, { brightness: "nan" }, { contrast: -101 }, { crop: [] }, { crop: [1, 0, .5, 1] }, { crop: [-.1, 0, 1, 1] }]) {
+    { vibrance: 101 }, { brightness: "nan" }, { contrast: -101 }, { crop: [] }, { crop: [1, 0, .5, 1] }, { crop: [-2, 0, 1, 1] }]) {
     assert.throws(() => R.rasterizePixels(data, 5, 5, options));
   }
   assert.throws(() => R.rasterizePixels(data, 5001, 5000));
@@ -275,7 +290,7 @@ test("PNG paints opaque integer rectangles using at most the palette colors", ()
   const result = solid([255, 255, 255, 255]), calls = [], context = { fillStyle: "", fillRect(...args) { calls.push({ color: this.fillStyle, args }); } };
   const canvas = { getContext: () => context };
   R.paintExport(canvas, { ...result, show_grid: true });
-  assert.deepEqual([canvas.width, canvas.height], [1276, 1276]);
+  assert.deepEqual([canvas.width, canvas.height], [295, 295]);
   assert.equal(calls.length, 25 + 8);
   calls.forEach(call => { assert.ok(result.palette.includes(call.color)); assert.ok(call.args.every(Number.isInteger)); });
   assert.deepEqual(R.pngDimensions({ ...result, width_cm: 5, height_cm: 10 }), [591, 1181]);

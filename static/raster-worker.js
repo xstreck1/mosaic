@@ -22,12 +22,19 @@ async function adjustedImagePreview(settings) {
   if (!Object.values(settings.adjustments).some(Boolean)) {
     value = settings.crop || !settings.transparency ? await preview(sourceCanvas, bounds, settings.transparency) : sourcePreview;
   } else {
-    const [left, top, right, bottom] = bounds, width = right - left, height = bottom - top;
-    const cropped = sourceCanvas.getContext("2d").getImageData(left, top, width, height);
-    MosaicRasterizer.adjustPixels(cropped.data, settings.adjustments, true);
-    const canvas = new OffscreenCanvas(width, height);
-    canvas.getContext("2d").putImageData(cropped, 0, 0);
-    value = await preview(canvas, [0, 0, width, height], settings.transparency);
+    // Adjust only source pixels. Let drawImage supply the transparent padding.
+    const [left, top, right, bottom] = bounds;
+    const x = Math.max(0, left), y = Math.max(0, top);
+    const width = Math.min(right, pixels.width) - x, height = Math.min(bottom, pixels.height) - y;
+    if (width > 0 && height > 0) {
+      const cropped = sourceCanvas.getContext("2d").getImageData(x, y, width, height);
+      MosaicRasterizer.adjustPixels(cropped.data, settings.adjustments, true);
+      const canvas = new OffscreenCanvas(width, height);
+      canvas.getContext("2d").putImageData(cropped, 0, 0);
+      value = await preview(canvas, [left - x, top - y, right - x, bottom - y], settings.transparency);
+    } else {
+      value = await preview(sourceCanvas, bounds, settings.transparency);
+    }
   }
   adjustedKey = key; adjustedPreview = value;
   return value;

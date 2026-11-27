@@ -426,6 +426,16 @@ function syncLinkedPrintDimensions(anchor = "width") {
   $("heightCm").value = size.height;
 }
 
+function resizePrintForGrid(anchor) {
+  if (state.shape === "square" && state.linked) {
+    const { columns, rows } = currentGridLayout();
+    $("widthCm").value = columns * .5;
+    $("heightCm").value = rows * .5;
+  } else {
+    syncLinkedPrintDimensions(anchor);
+  }
+}
+
 function syncGridControls() {
   const circle = state.shape === "circle";
   $("gridSize").min = circle ? 1 : 5;
@@ -552,28 +562,43 @@ function setView(view) {
       (state.busy || view === "mosaic" && state.mosaicDirty)) convert();
 }
 
+// Draft rectangles use padded stage coordinates. Numeric fields use source pixels.
+function cropWorkspace() {
+  const [sourceWidth, sourceHeight] = state.preview.source_size;
+  const left = Math.ceil(sourceWidth / 2), top = Math.ceil(sourceHeight / 2);
+  return { left, top, width: sourceWidth + 2 * left, height: sourceHeight + 2 * top };
+}
+
 function renderCrop(editingField = null) {
   if (!state.cropDraft || !state.preview) return;
-  const [width, height] = state.preview.source_size, rect = state.cropDraft;
+  const { width, height, left, top } = cropWorkspace(), rect = state.cropDraft;
   const selection = $("cropSelection");
   selection.style.left = `${rect.x / width * 100}%`;
   selection.style.top = `${rect.y / height * 100}%`;
   selection.style.width = `${rect.width / width * 100}%`;
   selection.style.height = `${rect.height / height * 100}%`;
   const squareMaximum = Math.min(width - rect.x, height - rect.y);
-  for (const [id, value, maximum] of [["cropX", rect.x, width - rect.width], ["cropY", rect.y, height - rect.height],
+  for (const [id, value, maximum] of [["cropX", rect.x - left, width - rect.width - left], ["cropY", rect.y - top, height - rect.height - top],
     ["cropWidth", rect.width, $("squareCrop").checked ? squareMaximum : width - rect.x],
     ["cropHeight", rect.height, $("squareCrop").checked ? squareMaximum : height - rect.y]]) {
     if (id !== editingField) $(id).value = Math.round(value);
     $(id).max = Math.round(maximum);
   }
   $("applyCrop").disabled = false;
-  selection.setAttribute("aria-label", `Crop selection: left ${Math.round(rect.x)}, top ${Math.round(rect.y)}, ${Math.round(rect.width)} by ${Math.round(rect.height)} pixels. Arrow keys move; Shift moves faster.`);
+  selection.setAttribute("aria-label", `Crop selection: left ${Math.round(rect.x - left)}, top ${Math.round(rect.y - top)}, ${Math.round(rect.width)} by ${Math.round(rect.height)} pixels. Arrow keys move; Shift moves faster.`);
 }
 
 function sizeCropStage() {
   if (!$("cropDialog").open || !state.preview) return;
-  const [width, height] = state.preview.source_size;
+  const { width, height, left, top } = cropWorkspace();
+  const image = $("cropImage"), stage = $("cropStage");
+  stage.style.aspectRatio = `${width} / ${height}`;
+  image.style.left = `${100 * left / width}%`;
+  image.style.top = `${100 * top / height}%`;
+  image.style.width = `${100 * state.preview.source_size[0] / width}%`;
+  image.style.height = `${100 * state.preview.source_size[1] / height}%`;
+  $("cropX").min = -left;
+  $("cropY").min = -top;
   const dialog = $("cropDialog"), style = getComputedStyle(dialog);
   const available = dialog.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
   $("cropStage").style.width = `${Math.min(available, window.innerHeight * .46 * width / height)}px`;
@@ -588,21 +613,25 @@ async function openCrop() {
   if (state.busy || state.preview !== result) return;
   const [width, height] = result.source_size;
   state.cropDraft = state.crop ? CropTools.fromNormalized(state.crop, width, height) : CropTools.centered(width, height);
+  const { left, top } = cropWorkspace();
+  state.cropDraft.x += left;
+  state.cropDraft.y += top;
   $("squareCrop").checked = Math.abs(state.cropDraft.width - state.cropDraft.height) < .01;
   $("cropDialog").showModal(); sizeCropStage(); renderCrop();
 }
 
 function cropPoint(event) {
   const bounds = $("cropStage").getBoundingClientRect();
-  return { x: Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width)) * state.preview.source_size[0],
-    y: Math.max(0, Math.min(1, (event.clientY - bounds.top) / bounds.height)) * state.preview.source_size[1] };
+  const { width, height } = cropWorkspace();
+  return { x: Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width)) * width,
+    y: Math.max(0, Math.min(1, (event.clientY - bounds.top) / bounds.height)) * height };
 }
 
 function finishCropGesture(cancel = false) {
   const gesture = state.cropGesture;
   if (!gesture) return;
   const distance = Math.hypot(gesture.last.x - gesture.start.x, gesture.last.y - gesture.start.y) *
-    $("cropStage").clientWidth / state.preview.source_size[0];
+    $("cropStage").clientWidth / cropWorkspace().width;
   if (cancel || gesture.kind === "draw" && distance < 4) state.cropDraft = gesture.before;
   state.cropGesture = null;
   if ($("cropStage").hasPointerCapture(gesture.pointer)) $("cropStage").releasePointerCapture(gesture.pointer);
@@ -623,7 +652,9 @@ $("squareCrop").addEventListener("change", () => {
 });
 $("fullCropSelection").addEventListener("click", () => {
   finishCropGesture(); $("squareCrop").checked = false;
-  state.cropDraft = CropTools.centered(...state.preview.source_size, false); renderCrop();
+  const { left, top } = cropWorkspace();
+  state.cropDraft = { ...CropTools.centered(...state.preview.source_size, false), x: left, y: top };
+  renderCrop();
 });
 $("cropStage").addEventListener("pointerdown", (event) => {
   if (event.button !== 0 || state.cropGesture) return;
@@ -640,7 +671,7 @@ $("cropStage").addEventListener("pointermove", (event) => {
   const gesture = state.cropGesture;
   if (!gesture || gesture.pointer !== event.pointerId) return;
   event.preventDefault();
-  const point = cropPoint(event), [width, height] = state.preview.source_size;
+  const point = cropPoint(event), { width, height } = cropWorkspace();
   gesture.last = point;
   state.cropDraft = gesture.kind === "move" ? CropTools.move(gesture.before, point.x - gesture.start.x, point.y - gesture.start.y, width, height) :
     gesture.kind === "resize" ? CropTools.resize(gesture.before, gesture.handle, point, width, height, $("squareCrop").checked) :
@@ -655,7 +686,7 @@ for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) {
 $("cropSelection").addEventListener("keydown", (event) => {
   if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
   event.preventDefault();
-  const step = event.shiftKey ? 10 : 1, [width, height] = state.preview.source_size;
+  const step = event.shiftKey ? 10 : 1, { width, height } = cropWorkspace();
   const dx = event.key === "ArrowLeft" ? -step : event.key === "ArrowRight" ? step : 0;
   const dy = event.key === "ArrowUp" ? -step : event.key === "ArrowDown" ? step : 0;
   const handle = event.target.dataset.cropHandle, rect = state.cropDraft;
@@ -682,9 +713,9 @@ for (const id of ["cropX", "cropY", "cropWidth", "cropHeight"]) {
 function updateNumericCrop(id, editing = false) {
   const value = Number($(id).value);
   if (!$(id).value || !Number.isFinite(value)) { renderCrop(); return; }
-  const [width, height] = state.preview.source_size, rect = { ...state.cropDraft };
+  const { width, height, left, top } = cropWorkspace(), rect = { ...state.cropDraft };
   if (id === "cropX" || id === "cropY") {
-    state.cropDraft = CropTools.move(rect, id === "cropX" ? value - rect.x : 0, id === "cropY" ? value - rect.y : 0, width, height);
+    state.cropDraft = CropTools.move(rect, id === "cropX" ? value + left - rect.x : 0, id === "cropY" ? value + top - rect.y : 0, width, height);
   } else {
     const side = Math.max(1, Math.round(value));
     if ($("squareCrop").checked) rect.width = rect.height = Math.min(side, width - rect.x, height - rect.y);
@@ -697,10 +728,9 @@ function updateNumericCrop(id, editing = false) {
 $("applyCrop").addEventListener("click", () => {
   finishCropGesture();
   const [width, height] = state.preview.source_size;
-  const rect = { x: Math.round(state.cropDraft.x), y: Math.round(state.cropDraft.y),
+  const { left, top } = cropWorkspace();
+  const rect = { x: Math.round(state.cropDraft.x) - left, y: Math.round(state.cropDraft.y) - top,
     width: Math.round(state.cropDraft.width), height: Math.round(state.cropDraft.height) };
-  rect.width = Math.min(rect.width, width - rect.x);
-  rect.height = Math.min(rect.height, height - rect.y);
   const normalized = CropTools.normalized(rect, width, height);
   const full = normalized.every((value, i) => Math.abs(value - [0, 0, 1, 1][i]) < 1e-10);
   $("cropDialog").close();
@@ -766,11 +796,11 @@ window.addEventListener("dragover", (event) => event.preventDefault());
 window.addEventListener("drop", (event) => event.preventDefault());
 $("gridSize").addEventListener("input", () => {
   syncGridControls();
-  syncLinkedPrintDimensions("height");
+  resizePrintForGrid("height");
   scheduleConversion();
 });
 $("gridRows").addEventListener("input", () => {
-  syncLinkedPrintDimensions("width");
+  resizePrintForGrid("width");
   scheduleConversion();
 });
 $("lockGridSize").addEventListener("click", () => {
@@ -781,7 +811,7 @@ $("lockGridSize").addEventListener("click", () => {
   if (!state.gridLinked) $("gridRows").value = previous.rows;
   syncGridControls();
   const next = currentGridLayout();
-  if (previous.rows !== next.rows) syncLinkedPrintDimensions();
+  if (previous.rows !== next.rows) resizePrintForGrid();
   if (state.busy || state.mosaicDirty || previous.rows !== next.rows) scheduleConversion();
   else {
     for (const result of [state.result, state.preview]) if (result) result.grid_rows = state.gridLinked ? null : next.rows;
@@ -792,7 +822,7 @@ for (const [id, shape] of gridButtons) $(id).addEventListener("click", () => {
   if (state.shape === shape) return;
   finishStroke();
   if (shape === "circle") {
-    state.beforeCircle = { size: $("gridSize").value, rows: $("gridRows").value, linked: state.gridLinked,
+    state.beforeCircle = { shape: state.shape, size: $("gridSize").value, rows: $("gridRows").value, linked: state.gridLinked,
       width: $("widthCm").value, height: $("heightCm").value };
     state.shape = shape; state.gridLinked = true;
     $("gridSize").value = 8;
@@ -809,7 +839,9 @@ for (const [id, shape] of gridButtons) $(id).addEventListener("click", () => {
     }
   }
   syncGridButtons(); syncGridControls();
-  syncLinkedPrintDimensions();
+  if (shape === "square" && state.beforeCircle?.shape !== "square") resizePrintForGrid();
+  else syncLinkedPrintDimensions();
+  if (shape !== "circle") state.beforeCircle = null;
   scheduleConversion();
 });
 for (const name of adjustmentNames) {
