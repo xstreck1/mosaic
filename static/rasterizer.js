@@ -206,6 +206,19 @@
     return { columns: size, rows };
   }
 
+  function defaultPrintDimensions(grid) {
+    const cellCm = 0.5;
+    if (grid.grid_shape === "circle") {
+      const diameter = 2 * cellCircle(grid, 0).rx;
+      const side = Number((cellCm / diameter).toFixed(6));
+      return { width: side, height: side };
+    }
+    if (grid.grid_shape === "hexagon") {
+      return { width: (grid.columns + .5) * cellCm, height: (1 + .75 * (grid.rows - 1)) * cellCm };
+    }
+    return { width: grid.columns * cellCm, height: grid.rows * cellCm };
+  }
+
   function linkedPrintDimensions(grid, width, height, anchor = "width") {
     const shape = grid.grid_shape;
     if (!["square", "hexagon", "circle"].includes(shape)) throw new Error("Choose a valid grid shape.");
@@ -214,9 +227,8 @@
     width = number(width, "Print width", 1, 50);
     height = number(height, "Print height", 1, 50);
     if (!["width", "height"].includes(anchor)) throw new Error("Choose a valid print dimension anchor.");
-    // Account for staggered margins and row overlap to keep hexagons regular.
-    const ratio = shape === "hexagon" ?
-      (columns + .5) / ((rows - 1) * .75 + 1) * Math.sqrt(3) / 2 : columns / rows;
+    const size = defaultPrintDimensions({ grid_shape: shape, columns, rows });
+    const ratio = size.width / size.height;
     const targetHeight = anchor === "height" ? height : width / ratio;
     const boundedHeight = Math.max(Math.max(1, 1 / ratio), Math.min(Math.min(50, 50 / ratio), targetHeight));
     // Round both from the continuous dimensions, so rounding the dependent
@@ -519,9 +531,9 @@
     const rows = number(payload.rows, "Rows", circle ? 3 : 5, circle ? 65 : grid_shape === "hexagon" ? 75 : 64, true);
     if (circle && (columns !== rows || columns % 2 !== 1)) throw new Error("Invalid circle ring layout.");
     const cell_count = circle ? 1 + 3 * (columns - 1) / 2 * ((columns - 1) / 2 + 1) : columns * rows;
-    const defaultWidth = grid_shape === "square" ? columns * .5 : circle ? 7.5 : 11;
-    const defaultHeight = grid_shape === "square" ? rows * .5 : defaultWidth;
-    const width_cm = number(payload.width_cm ?? defaultWidth, "Width", 1, 50), height_cm = number(payload.height_cm ?? defaultHeight, "Height", 1, 50);
+    const defaults = defaultPrintDimensions({ grid_shape, columns, rows });
+    const width_cm = number(payload.width_cm ?? defaults.width, "Width", 1, 50);
+    const height_cm = number(payload.height_cm ?? defaults.height, "Height", 1, 50);
     if (!Array.isArray(payload.palette) || payload.palette.length < 1 || payload.palette.length > 64 || payload.palette.some(c => typeof c !== "string" || !/^#[0-9a-f]{6}$/i.test(c))) throw new Error("Choose a valid palette with 1 to 64 colors.");
     if (!Array.isArray(payload.cells) || payload.cells.length !== cell_count || payload.cells.some(i => !Number.isInteger(i) || i < 0 || i >= payload.palette.length)) throw new Error("Invalid mosaic cells.");
     if (payload.alphas !== undefined && (!Array.isArray(payload.alphas) || payload.alphas.length !== payload.cells.length ||
@@ -643,5 +655,5 @@
     return canvas;
   }
 
-  return { PALETTE, NAMES, PRESETS, lab, cropBounds, imageSettings, gridLayout, linkedPrintDimensions, cellCircle, cellMirrorIndex, cellNeighbors, cellPolygon, clippedCell, cellAtPoint, adjustPixels, rasterizePixels, validateExport, exportSVG, pngDimensions, paintExport, paintMosaic };
+  return { PALETTE, NAMES, PRESETS, lab, cropBounds, imageSettings, gridLayout, defaultPrintDimensions, linkedPrintDimensions, cellCircle, cellMirrorIndex, cellNeighbors, cellPolygon, clippedCell, cellAtPoint, adjustPixels, rasterizePixels, validateExport, exportSVG, pngDimensions, paintExport, paintMosaic };
 });

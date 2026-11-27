@@ -426,14 +426,15 @@ function syncLinkedPrintDimensions(anchor = "width") {
   $("heightCm").value = size.height;
 }
 
-function resizePrintForGrid(anchor) {
-  if (state.shape === "square" && state.linked) {
-    const { columns, rows } = currentGridLayout();
-    $("widthCm").value = columns * .5;
-    $("heightCm").value = rows * .5;
-  } else {
-    syncLinkedPrintDimensions(anchor);
-  }
+function resizePrintForGrid() {
+  if (!state.linked) return;
+  setDefaultPrintDimensions();
+}
+
+function setDefaultPrintDimensions() {
+  const size = MosaicRasterizer.defaultPrintDimensions({ ...currentGridLayout(), grid_shape: state.shape });
+  $("widthCm").value = size.width;
+  $("heightCm").value = size.height;
 }
 
 function syncGridControls() {
@@ -796,11 +797,11 @@ window.addEventListener("dragover", (event) => event.preventDefault());
 window.addEventListener("drop", (event) => event.preventDefault());
 $("gridSize").addEventListener("input", () => {
   syncGridControls();
-  resizePrintForGrid("height");
+  resizePrintForGrid();
   scheduleConversion();
 });
 $("gridRows").addEventListener("input", () => {
-  resizePrintForGrid("width");
+  resizePrintForGrid();
   scheduleConversion();
 });
 $("lockGridSize").addEventListener("click", () => {
@@ -827,7 +828,7 @@ for (const [id, shape] of gridButtons) $(id).addEventListener("click", () => {
     state.shape = shape; state.gridLinked = true;
     $("gridSize").value = 8;
     syncGridControls();
-    $("widthCm").value = 7.5; $("heightCm").value = 7.5;
+    setDefaultPrintDimensions();
   } else {
     const previous = state.shape === "circle" ? state.beforeCircle : null;
     state.shape = shape;
@@ -839,8 +840,7 @@ for (const [id, shape] of gridButtons) $(id).addEventListener("click", () => {
     }
   }
   syncGridButtons(); syncGridControls();
-  if (shape === "square" && state.beforeCircle?.shape !== "square") resizePrintForGrid();
-  else syncLinkedPrintDimensions();
+  if (shape !== "circle" && state.beforeCircle?.shape !== shape) resizePrintForGrid();
   if (shape !== "circle") state.beforeCircle = null;
   scheduleConversion();
 });

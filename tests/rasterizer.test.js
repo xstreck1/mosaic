@@ -235,18 +235,16 @@ test("linked print dimensions follow independent grid axes and manual sizing", (
   assert.deepEqual(R.linkedPrintDimensions(grid(21, 22), 11, 11), { width: 11, height: 11.5 });
 });
 
-test("linked hexagonal print dimensions preserve regular hexagon geometry", () => {
+test("linked hexagonal print dimensions preserve equal tile width and height", () => {
   for (const [columns, rows] of [[21, 24], [42, 24], [21, 48], [5, 74], [64, 5]]) {
     const grid = { columns, rows, grid_shape: "hexagon" };
     for (const anchor of ["width", "height"]) {
       const size = R.linkedPrintDimensions(grid, 11, 11, anchor);
       const points = R.cellPolygon(grid, 0).map(([x, y]) => [x * size.width, y * size.height]);
-      const edges = points.map(([x, y], i) => {
-        const next = points[(i + 1) % points.length];
-        return Math.hypot(x - next[0], y - next[1]);
-      });
-      // All six sides are equal within the print fields' 0.1 cm precision.
-      assert.ok(Math.max(...edges) - Math.min(...edges) < .03, `${columns} × ${rows}, ${anchor}`);
+      const xs = points.map(([x]) => x), ys = points.map(([, y]) => y);
+      const width = Math.max(...xs) - Math.min(...xs), height = Math.max(...ys) - Math.min(...ys);
+      assert.ok(Math.abs(width - height) < .03);
+
     }
   }
 });

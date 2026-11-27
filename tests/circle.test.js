@@ -8,13 +8,15 @@ function pixels(width, height, color) {
   return data;
 }
 
-test("circle defaults match eight rings, 217 dots and a 7.5 cm print", () => {
+test("circle defaults match eight rings, 217 dots and 5 mm printed dots", () => {
   const result = R.rasterizePixels(pixels(90, 90, () => [255, 0, 0, 255]), 90, 90, { shape: "circle", palette: "image" });
   assert.deepEqual([result.grid_size, result.columns, result.rows, result.cells.length], [8, 17, 17, 217]);
   assert.equal(result.counts[0], 217);
-  assert.deepEqual(R.linkedPrintDimensions(result, 7.5, 7.5), { width: 7.5, height: 7.5 });
-  assert.match(R.exportSVG(result), /width="7.5cm" height="7.5cm"/);
-  assert.deepEqual(R.pngDimensions(result), [886, 886]);
+  const { width_cm, height_cm } = R.validateExport(result);
+  assert.equal(width_cm, height_cm);
+  assert.ok(Math.abs(2 * R.cellCircle(result, 0).rx * width_cm - .5) < 1e-6);
+  assert.ok(R.exportSVG(result).includes(`width="${width_cm}cm"`));
+  assert.deepEqual(R.pngDimensions(result), [962, 962]);
 });
 
 test("all ring sizes keep complete, touching dots with unpaintable curved spaces", () => {

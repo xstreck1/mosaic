@@ -118,7 +118,7 @@ test("transparent swatch erases with bucket fill and eyedropper can pick the era
   assert.equal(app.state.result.used_colors, 1);
 });
 
-test("circle selection uses eight rings and 7.5 cm and restores rectangular settings on exit", () => {
+test("circle selection uses eight rings and 5 mm dots and restores rectangular settings on exit", () => {
   const app = setup(new Array(9).fill(0));
   app.element("gridSize").value = "21";
   app.element("widthCm").value = app.element("heightCm").value = "11";
@@ -126,8 +126,8 @@ test("circle selection uses eight rings and 7.5 cm and restores rectangular sett
   app.element("circleGrid").emit("click");
   assert.equal(app.state.shape, "circle");
   assert.equal(Number(app.element("gridSize").value), 8);
-  assert.equal(Number(app.element("widthCm").value), 7.5);
-  assert.equal(Number(app.element("heightCm").value), 7.5);
+  assert.equal(Number(app.element("widthCm").value), R.defaultPrintDimensions({grid_shape: "circle", columns: 17}).width);
+  assert.equal(Number(app.element("heightCm").value), R.defaultPrintDimensions({grid_shape: "circle", columns: 17}).width);
   assert.equal(app.element("gridLabel").textContent, "8 rings");
   assert.equal(app.element("squareCount").textContent, "217");
   assert.equal(app.element("lockGridSize").disabled, true);
