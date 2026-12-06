@@ -8,6 +8,9 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 
 class Handler(SimpleHTTPRequestHandler):
+    # Worker scripts require a JavaScript MIME type even on systems that map .js to plain text.
+    extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".js": "text/javascript"}
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(STATIC_DIR), **kwargs)
 

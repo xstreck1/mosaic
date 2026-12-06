@@ -26,6 +26,8 @@ class StaticServerTests(unittest.TestCase):
             with self.subTest(path=path), urlopen(self.base + path) as response:
                 self.assertEqual(response.status, 200)
                 self.assertEqual(response.headers["Cache-Control"], "no-store")
+                if path.endswith(".js"):
+                    self.assertEqual(response.headers.get_content_type(), "text/javascript")
                 self.assertTrue(response.read())
 
     def test_upload_and_export_apis_are_absent(self):

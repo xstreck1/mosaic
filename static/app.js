@@ -509,7 +509,7 @@ async function loadSample() {
 }
 
 function syncGallerySelection() {
-  for (const button of $("imageGallery").children) {
+  for (const button of [...$("imageGallery").children, ...$("patternGallery").children]) {
     const selected = button.dataset.galleryId === state.selectedGalleryId;
     button.classList.toggle("selected", selected);
     button.setAttribute("aria-pressed", String(selected));
@@ -530,15 +530,38 @@ function addGalleryImage(entry) {
   image.alt = "";
   button.append(image);
   button.addEventListener("click", () => selectGalleryImage(entry));
-  $("imageGallery").append(button);
+  $(entry.patternSize ? "patternGallery" : "imageGallery").append(button);
 }
 
 async function selectGalleryImage(entry, force = false) {
   if (!force && entry.galleryId === state.selectedGalleryId && !state.busy) return;
+  if (entry.patternSize) {
+    // Load the authored cells exactly, including their palette and empty space.
+    state.shape = "square";
+    state.gridLinked = true;
+    state.beforeCircle = null;
+    $("gridSize").value = entry.patternSize;
+    syncGridControls();
+    syncGridButtons();
+    setDefaultPrintDimensions();
+    state.palette = "image";
+    $("colorLimit").max = MosaicRasterizer.PRESETS.image.max;
+    $("colorLimit").value = 20;
+    $("mirrorHorizontal").checked = false;
+    $("preserveTransparency").checked = true;
+    for (const name of adjustmentNames) $(name).value = 0;
+    updateAdjustments();
+    syncPaletteButtons();
+    state.view = "mosaic";
+  }
   await convert({ blob: entry.blob, name: entry.name, style: entry.style, demo: entry.demo, galleryId: entry.galleryId });
 }
 
 async function initializeGallery() {
+  loadPixelPatterns().then(patterns => {
+    for (const pattern of patterns) addGalleryImage({ ...pattern, demo: true, patternSize: 25,
+      style: "25 × 25 pixel pattern", galleryId: `pattern-${pattern.file}`, thumbnail: URL.createObjectURL(pattern.blob) });
+  }).catch(error => notify(`Could not load the pixel patterns: ${error.message}`, true));
   try {
     const [sunset, extras] = await Promise.all([makeSample(), loadDefaultSamples()]);
     const images = [{ blob: sunset, name: "Sunset study", style: "Flat illustration" }, ...extras];

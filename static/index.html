@@ -29,7 +29,10 @@
             <input type="file" id="fileInput" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp">
             <span class="upload-icon" aria-hidden="true">↥</span><strong>Drop an image here</strong><span>or <u>browse files</u></span><small>PNG, JPG, WebP & more · up to 15 MB</small>
           </label>
-          <div id="imageGallery" class="image-gallery" role="group" aria-label="Image gallery"></div>
+          <div class="gallery-heading"><h3 id="imagesTitle">Images</h3></div>
+          <div id="imageGallery" class="image-gallery" role="group" aria-labelledby="imagesTitle"></div>
+          <div class="gallery-heading pattern-heading"><h3 id="patternTitle">Patterns</h3><a href="./patterns/pixel-patterns-a4.pdf" download>Print all 12</a></div>
+          <div id="patternGallery" class="image-gallery pattern-gallery" role="group" aria-labelledby="patternTitle"></div>
           <div class="source-info"><img id="sourceThumbnail" alt="Current source image"><div><strong id="sourceName">Sunset study</strong><span id="sourceMeta">Loading sample…</span></div><button id="resetButton" class="icon-button" aria-label="Restore demo image" title="Restore demo image">↺</button></div>
           <div class="crop-actions"><button class="edit-button" id="cropButton" disabled>Crop image</button><button class="edit-button" id="resetCropButton" disabled>Reset crop</button></div>
           <p class="field-note crop-status" id="cropStatus">Full image</p>
