@@ -559,8 +559,8 @@ async function selectGalleryImage(entry, force = false) {
 
 async function initializeGallery() {
   loadPixelPatterns().then(patterns => {
-    for (const pattern of patterns) addGalleryImage({ ...pattern, demo: true, patternSize: 25,
-      style: "25 × 25 pixel pattern", galleryId: `pattern-${pattern.file}`, thumbnail: URL.createObjectURL(pattern.blob) });
+    for (const pattern of patterns) addGalleryImage({ ...pattern, demo: true,
+      style: `${pattern.patternSize} × ${pattern.patternSize} pixel pattern`, galleryId: `pattern-${pattern.file}`, thumbnail: URL.createObjectURL(pattern.blob) });
   }).catch(error => notify(`Could not load the pixel patterns: ${error.message}`, true));
   try {
     const [sunset, extras] = await Promise.all([makeSample(), loadDefaultSamples()]);

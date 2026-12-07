@@ -14,18 +14,18 @@ async function loadDefaultSamples() {
 
 function loadPixelPatterns() {
   return loadGalleryFiles("patterns", [
-    { name: "Sleepy fox", file: "sleepy-fox.png" },
-    { name: "Cherry coupe", file: "cherry-coupe.png" },
-    { name: "Rose cottage", file: "rose-cottage.png" },
-    { name: "Carrot bunny", file: "carrot-bunny.png" },
-    { name: "Pond frog", file: "pond-frog.png" },
-    { name: "Harbor sailboat", file: "harbor-sailboat.png" },
-    { name: "Scarf penguin", file: "scarf-penguin.png" },
-    { name: "Little rocket", file: "little-rocket.png" },
-    { name: "Woodland mushrooms", file: "woodland-mushrooms.png" },
-    { name: "Little stegosaurus", file: "little-stegosaurus.png" },
-    { name: "Potted sunflower", file: "potted-sunflower.png" },
-    { name: "Striped balloon", file: "striped-balloon.png" }
+    { name: "Pond frog", file: "pond-frog.png", patternSize: 10 },
+    { name: "Scarf penguin", file: "scarf-penguin.png", patternSize: 12 },
+    { name: "Striped balloon", file: "striped-balloon.png", patternSize: 14 },
+    { name: "Little rocket", file: "little-rocket.png", patternSize: 16 },
+    { name: "Carrot bunny", file: "carrot-bunny.png", patternSize: 18 },
+    { name: "Woodland mushrooms", file: "woodland-mushrooms.png", patternSize: 19 },
+    { name: "Potted sunflower", file: "potted-sunflower.png", patternSize: 21 },
+    { name: "Cherry coupe", file: "cherry-coupe.png", patternSize: 23 },
+    { name: "Sleepy fox", file: "sleepy-fox.png", patternSize: 24 },
+    { name: "Little stegosaurus", file: "little-stegosaurus.png", patternSize: 25 },
+    { name: "Harbor sailboat", file: "harbor-sailboat.png", patternSize: 27 },
+    { name: "Rose cottage", file: "rose-cottage.png", patternSize: 29 }
   ]);
 }
 
