@@ -970,7 +970,7 @@ $("exportForm").addEventListener("submit", async (event) => {
     document.body.append(anchor); anchor.click(); anchor.remove();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
     $("exportDialog").close();
-    notify(format === "svg" ? `Your SVG is ready. Print at actual size for ${payload.width_cm} × ${payload.height_cm} cm.` :
+    notify(format !== "png" ? `Your ${format.toUpperCase()} is ready. Print at actual size for ${payload.width_cm} × ${payload.height_cm} cm.` :
       `Your PNG is ready. Set its print size to ${payload.width_cm} × ${payload.height_cm} cm when printing.`);
   } catch (error) { notify(error.message, true); }
   finally { state.exporting = false; button.disabled = false; button.textContent = "↓ Download mosaic"; }

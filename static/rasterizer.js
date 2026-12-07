@@ -576,6 +576,77 @@
     return svg + "</svg>";
   }
 
+  function pdfNumber(value) {
+    // PDF numbers cannot use exponential notation.
+    return value.toFixed(8).replace(/\.?0+$/, "");
+  }
+
+  function pdfCellPath(p, i) {
+    if (p.grid_shape === "square") return `${i % p.columns} ${Math.floor(i / p.columns)} 1 1 re`;
+    const point = (x, y) => `${pdfNumber(x)} ${pdfNumber(y)}`;
+    if (p.grid_shape === "hexagon") {
+      return cellPolygon(p, i).map(([x, y], j) => `${point(x, y)} ${j ? "l" : "m"}`).join("\n") + "\nh";
+    }
+    // Four cubic Bezier arcs, sharing the dot geometry used by preview and SVG.
+    const { x, y, rx, ry } = cellCircle(p, i);
+    const dx = rx * 0.5522847498, dy = ry * 0.5522847498;
+    return [
+      `${point(x + rx, y)} m`,
+      `${point(x + rx, y + dy)} ${point(x + dx, y + ry)} ${point(x, y + ry)} c`,
+      `${point(x - dx, y + ry)} ${point(x - rx, y + dy)} ${point(x - rx, y)} c`,
+      `${point(x - rx, y - dy)} ${point(x - dx, y - ry)} ${point(x, y - ry)} c`,
+      `${point(x + dx, y - ry)} ${point(x + rx, y - dy)} ${point(x + rx, y)} c h`
+    ].join("\n");
+  }
+
+  function exportPDF(payload) {
+    const p = validateExport(payload);
+    const width = p.width_cm * 72 / 2.54, height = p.height_cm * 72 / 2.54;
+    const square = p.grid_shape === "square";
+    const unitsX = square ? p.columns : 1, unitsY = square ? p.rows : 1;
+    const colors = p.palette.map(color => rgb(color).map(channel => pdfNumber(channel / 255)).join(" "));
+    const commands = [`${pdfNumber(width / unitsX)} 0 0 -${pdfNumber(height / unitsY)} 0 ${pdfNumber(height)} cm`];
+    if (p.grid_shape === "circle" && !p.transparency) commands.push("1 g 0 0 1 1 re f");
+    const paths = p.cells.map((_, i) => p.alphas?.[i] === 0 ? "" : pdfCellPath(p, i));
+    const gridWidth = square ? .025 : .025 / p.columns;
+    const outline = p.show_grid ? colors[p.palette.indexOf(darkest(p.palette))] : null;
+    if (p.grid_shape === "hexagon") commands.push(`1 j ${pdfNumber(.0125 / p.columns)} w`);
+    if (p.grid_shape === "circle" && p.show_grid) commands.push(`${outline} RG ${pdfNumber(gridWidth)} w`);
+    paths.forEach((path, i) => {
+      if (!path) return;
+      const color = colors[p.cells[i]];
+      commands.push(`${color} rg`);
+      if (p.grid_shape === "hexagon") commands.push(`${color} RG`, path, "B");
+      else commands.push(path, p.grid_shape === "circle" && p.show_grid ? "B" : "f");
+    });
+    if (p.show_grid && p.grid_shape !== "circle") {
+      commands.push(`${outline} RG ${pdfNumber(gridWidth)} w`);
+      if (square && !paths.includes("")) {
+        for (let x = 1; x < p.columns; x++) commands.push(`${x} 0 m ${x} ${p.rows} l S`);
+        for (let y = 1; y < p.rows; y++) commands.push(`0 ${y} m ${p.columns} ${y} l S`);
+      } else {
+        for (const path of paths) if (path) commands.push(path, "S");
+      }
+    }
+
+    // All PDF syntax and drawing commands here are ASCII, so lengths are byte offsets.
+    const stream = commands.join("\n") + "\n";
+    const objects = [
+      "<< /Type /Catalog /Pages 2 0 R >>",
+      "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pdfNumber(width)} ${pdfNumber(height)}] /Resources << >> /Contents 4 0 R >>`,
+      `<< /Length ${stream.length} >>\nstream\n${stream}endstream`
+    ];
+    let pdf = "%PDF-1.4\n";
+    const offsets = ["0000000000 65535 f \n"];
+    objects.forEach((object, i) => {
+      offsets.push(`${String(pdf.length).padStart(10, "0")} 00000 n \n`);
+      pdf += `${i + 1} 0 obj\n${object}\nendobj\n`;
+    });
+    const xref = pdf.length;
+    return pdf + `xref\n0 ${offsets.length}\n${offsets.join("")}trailer\n<< /Size ${offsets.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  }
+
   function pngDimensions(payload) {
     const p = validateExport(payload);
     return [Math.round(p.width_cm / 2.54 * 300), Math.round(p.height_cm / 2.54 * 300)];
@@ -655,5 +726,5 @@
     return canvas;
   }
 
-  return { PALETTE, NAMES, PRESETS, lab, cropBounds, imageSettings, gridLayout, defaultPrintDimensions, linkedPrintDimensions, cellCircle, cellMirrorIndex, cellNeighbors, cellPolygon, clippedCell, cellAtPoint, adjustPixels, rasterizePixels, validateExport, exportSVG, pngDimensions, paintExport, paintMosaic };
+  return { PALETTE, NAMES, PRESETS, lab, cropBounds, imageSettings, gridLayout, defaultPrintDimensions, linkedPrintDimensions, cellCircle, cellMirrorIndex, cellNeighbors, cellPolygon, clippedCell, cellAtPoint, adjustPixels, rasterizePixels, validateExport, exportSVG, exportPDF, pngDimensions, paintExport, paintMosaic };
 });

@@ -28,7 +28,8 @@ class BrowserRasterizer {
 
 async function exportBrowserMosaic(payload, format) {
   if (format === "svg") return new Blob([MosaicRasterizer.exportSVG(payload)], { type: "image/svg+xml" });
-  if (format !== "png") throw new Error("Choose PNG or SVG for export.");
+  if (format === "pdf") return new Blob([MosaicRasterizer.exportPDF(payload)], { type: "application/pdf" });
+  if (format !== "png") throw new Error("Choose PDF, PNG or SVG for export.");
   const canvas = MosaicRasterizer.paintExport(document.createElement("canvas"), payload);
   return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("Could not export this image.")), "image/png"));
 }
